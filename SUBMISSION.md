@@ -1,8 +1,8 @@
 **Submission Header:** Problem 3 — Adversarial Market-Making Agent  
 **Candidate Name:** Nagalingam Gowtham Sai  
 **Institution & Roll Identifier:** VIT-AP University | 23BCE9644  
-**GitHub Repository Link:** [GitHub Repository Link – TO BE UPDATED]  
-**Target Commit Hash:** [Commit Hash – TO BE UPDATED]
+**GitHub Repository Link:** https://github.com/Gowtham-Sai-9644/Adversarial-Market-Making-Agent  
+**Target Commit Hash:** `f070d9abd8c4bbe83adf2746cb120d5385900879`
 
 ## 1. Problem Definition
 Automated market makers provide two-sided limit liquidity to capture bid-ask spreads while managing inventory exposure and **adverse selection** from informed sweepers, volatility jumps, thin books, and spoofing. The objective is a causal, deterministic quoting engine maintaining controlled risk under adversarial flow.
