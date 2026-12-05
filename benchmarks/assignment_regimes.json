@@ -1,0 +1,331 @@
+{
+  "group": "assignment_6_regimes",
+  "split": "test",
+  "seeds": [
+    1000,
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009
+  ],
+  "steps": 3000,
+  "results": {
+    "stable": {
+      "A": {
+        "n_seeds": 10,
+        "net_pnl_mean": 0.6221099999999352,
+        "net_pnl_median": 1.2499999999999645,
+        "net_pnl_std": 1.7644212059797,
+        "max_drawdown_mean": 4.564280000000258,
+        "fill_count_mean": 32.9,
+        "executed_volume_mean": 160.64,
+        "halt_rate": 0.0
+      },
+      "B": {
+        "n_seeds": 10,
+        "net_pnl_mean": 0.13137999999999206,
+        "net_pnl_median": -0.15164999999999795,
+        "net_pnl_std": 0.7939988886082331,
+        "max_drawdown_mean": 1.0047499999999814,
+        "fill_count_mean": 26.9,
+        "executed_volume_mean": 123.27000000000001,
+        "halt_rate": 0.0
+      },
+      "C": {
+        "n_seeds": 10,
+        "net_pnl_mean": -0.7066300000000048,
+        "net_pnl_median": -0.5024999999999193,
+        "net_pnl_std": 0.7555744893787649,
+        "max_drawdown_mean": 1.336270000000063,
+        "fill_count_mean": 50.9,
+        "executed_volume_mean": 214.26600000000002,
+        "halt_rate": 0.0
+      },
+      "D": {
+        "n_seeds": 10,
+        "net_pnl_mean": 0.22570999999999883,
+        "net_pnl_median": 0.2149999999999977,
+        "net_pnl_std": 0.537969211118171,
+        "max_drawdown_mean": 0.9833500000000356,
+        "fill_count_mean": 16.2,
+        "executed_volume_mean": 75.344,
+        "halt_rate": 0.0
+      },
+      "E": {
+        "n_seeds": 10,
+        "net_pnl_mean": 0.05900000000000947,
+        "net_pnl_median": 0.21264999999996925,
+        "net_pnl_std": 0.828522201137546,
+        "max_drawdown_mean": 1.1560900000000174,
+        "fill_count_mean": 18.4,
+        "executed_volume_mean": 83.03999999999999,
+        "halt_rate": 0.0
+      }
+    },
+    "high_vol": {
+      "A": {
+        "n_seeds": 10,
+        "net_pnl_mean": -54.980540000000005,
+        "net_pnl_median": -47.74769999999976,
+        "net_pnl_std": 34.37747153992306,
+        "max_drawdown_mean": 70.32489999999906,
+        "fill_count_mean": 660.8,
+        "executed_volume_mean": 2514.514,
+        "halt_rate": 0.0
+      },
+      "B": {
+        "n_seeds": 10,
+        "net_pnl_mean": -83.99492000000014,
+        "net_pnl_median": -83.39809999999969,
+        "net_pnl_std": 4.449170311118076,
+        "max_drawdown_mean": 84.24695000000018,
+        "fill_count_mean": 1636.0,
+        "executed_volume_mean": 4555.987999999999,
+        "halt_rate": 0.0
+      },
+      "C": {
+        "n_seeds": 10,
+        "net_pnl_mean": -8.958169999999988,
+        "net_pnl_median": -9.09499999999995,
+        "net_pnl_std": 2.6581881130866742,
+        "max_drawdown_mean": 9.834069999999986,
+        "fill_count_mean": 46.8,
+        "executed_volume_mean": 184.855,
+        "halt_rate": 0.0
+      },
+      "D": {
+        "n_seeds": 10,
+        "net_pnl_mean": -4.761020000000027,
+        "net_pnl_median": -5.565000000000005,
+        "net_pnl_std": 3.2177802431006346,
+        "max_drawdown_mean": 6.267389999999996,
+        "fill_count_mean": 36.0,
+        "executed_volume_mean": 144.077,
+        "halt_rate": 0.0
+      },
+      "E": {
+        "n_seeds": 10,
+        "net_pnl_mean": -4.33742000000002,
+        "net_pnl_median": -4.3500000000000085,
+        "net_pnl_std": 3.3922602605211543,
+        "max_drawdown_mean": 5.959680000000027,
+        "fill_count_mean": 34.5,
+        "executed_volume_mean": 144.135,
+        "halt_rate": 0.0
+      }
+    },
+    "low_liq": {
+      "A": {
+        "n_seeds": 10,
+        "net_pnl_mean": 88.69399999999987,
+        "net_pnl_median": 83.49499999999941,
+        "net_pnl_std": 12.260030088779253,
+        "max_drawdown_mean": 7.795000000000061,
+        "fill_count_mean": 2385.9,
+        "executed_volume_mean": 4947.9,
+        "halt_rate": 0.0
+      },
+      "B": {
+        "n_seeds": 10,
+        "net_pnl_mean": 54.77689999999991,
+        "net_pnl_median": 54.644899999999794,
+        "net_pnl_std": 2.8569408001488483,
+        "max_drawdown_mean": 0.9480900000000169,
+        "fill_count_mean": 1784.6,
+        "executed_volume_mean": 3683.946,
+        "halt_rate": 0.0
+      },
+      "C": {
+        "n_seeds": 10,
+        "net_pnl_mean": 51.901049999999984,
+        "net_pnl_median": 52.65365000000008,
+        "net_pnl_std": 4.06991586870449,
+        "max_drawdown_mean": 0.6647499999999514,
+        "fill_count_mean": 1065.6,
+        "executed_volume_mean": 2223.8660000000004,
+        "halt_rate": 0.0
+      },
+      "D": {
+        "n_seeds": 10,
+        "net_pnl_mean": 40.29252000000008,
+        "net_pnl_median": 41.01735000000001,
+        "net_pnl_std": 3.133808090203038,
+        "max_drawdown_mean": 0.6739600000000067,
+        "fill_count_mean": 754.4,
+        "executed_volume_mean": 1592.0169999999996,
+        "halt_rate": 0.0
+      },
+      "E": {
+        "n_seeds": 10,
+        "net_pnl_mean": 38.669969999999985,
+        "net_pnl_median": 38.65914999999974,
+        "net_pnl_std": 3.300341791070859,
+        "max_drawdown_mean": 0.7698100000000337,
+        "fill_count_mean": 770.7,
+        "executed_volume_mean": 1632.8539999999998,
+        "halt_rate": 0.0
+      }
+    },
+    "buy_pressure": {
+      "A": {
+        "n_seeds": 10,
+        "net_pnl_mean": -149.98191200000002,
+        "net_pnl_median": -150.56000000000006,
+        "net_pnl_std": 1.9987753674509483,
+        "max_drawdown_mean": 151.00276199999996,
+        "fill_count_mean": 66.1,
+        "executed_volume_mean": 338.659,
+        "halt_rate": 0.9
+      },
+      "B": {
+        "n_seeds": 10,
+        "net_pnl_mean": -13.38844000000008,
+        "net_pnl_median": -12.48705000000009,
+        "net_pnl_std": 3.5608707939990096,
+        "max_drawdown_mean": 13.674540000000198,
+        "fill_count_mean": 165.8,
+        "executed_volume_mean": 691.8489999999999,
+        "halt_rate": 0.0
+      },
+      "C": {
+        "n_seeds": 10,
+        "net_pnl_mean": -11.166269999999969,
+        "net_pnl_median": -10.962799999999838,
+        "net_pnl_std": 4.406200866972759,
+        "max_drawdown_mean": 11.453529999999919,
+        "fill_count_mean": 64.1,
+        "executed_volume_mean": 304.48,
+        "halt_rate": 0.0
+      },
+      "D": {
+        "n_seeds": 10,
+        "net_pnl_mean": 3.660120000000017,
+        "net_pnl_median": 2.3749999999999716,
+        "net_pnl_std": 7.548167280840761,
+        "max_drawdown_mean": 2.4010000000000162,
+        "fill_count_mean": 10.9,
+        "executed_volume_mean": 52.596000000000004,
+        "halt_rate": 0.0
+      },
+      "E": {
+        "n_seeds": 10,
+        "net_pnl_mean": 6.609040000000022,
+        "net_pnl_median": 5.374999999999943,
+        "net_pnl_std": 8.250183748418367,
+        "max_drawdown_mean": 1.460699999999997,
+        "fill_count_mean": 13.5,
+        "executed_volume_mean": 66.74600000000001,
+        "halt_rate": 0.0
+      }
+    },
+    "sell_pressure": {
+      "A": {
+        "n_seeds": 10,
+        "net_pnl_mean": -150.5112239999999,
+        "net_pnl_median": -150.50999999999982,
+        "net_pnl_std": 0.2046091716853192,
+        "max_drawdown_mean": 150.69122399999983,
+        "fill_count_mean": 62.5,
+        "executed_volume_mean": 321.584,
+        "halt_rate": 1.0
+      },
+      "B": {
+        "n_seeds": 10,
+        "net_pnl_mean": -15.077469999999987,
+        "net_pnl_median": -14.90910000000004,
+        "net_pnl_std": 3.841147271049113,
+        "max_drawdown_mean": 15.261750000000054,
+        "fill_count_mean": 171.1,
+        "executed_volume_mean": 715.773,
+        "halt_rate": 0.0
+      },
+      "C": {
+        "n_seeds": 10,
+        "net_pnl_mean": -10.744650000000053,
+        "net_pnl_median": -9.038799999999938,
+        "net_pnl_std": 4.715903588744561,
+        "max_drawdown_mean": 10.870890000000085,
+        "fill_count_mean": 67.3,
+        "executed_volume_mean": 320.252,
+        "halt_rate": 0.0
+      },
+      "D": {
+        "n_seeds": 10,
+        "net_pnl_mean": 7.335959999999974,
+        "net_pnl_median": 6.694799999999976,
+        "net_pnl_std": 6.441996213597119,
+        "max_drawdown_mean": 1.9996500000000481,
+        "fill_count_mean": 12.0,
+        "executed_volume_mean": 59.561,
+        "halt_rate": 0.0
+      },
+      "E": {
+        "n_seeds": 10,
+        "net_pnl_mean": 11.859649999999986,
+        "net_pnl_median": 10.224999999999937,
+        "net_pnl_std": 5.3557974821164205,
+        "max_drawdown_mean": 1.5749000000000066,
+        "fill_count_mean": 13.3,
+        "executed_volume_mean": 63.51700000000001,
+        "halt_rate": 0.0
+      }
+    },
+    "adversarial": {
+      "A": {
+        "n_seeds": 10,
+        "net_pnl_mean": -69.87487000000002,
+        "net_pnl_median": -70.24175000000008,
+        "net_pnl_std": 40.57448276198163,
+        "max_drawdown_mean": 78.4715900000003,
+        "fill_count_mean": 501.9,
+        "executed_volume_mean": 2303.6940000000004,
+        "halt_rate": 0.0
+      },
+      "B": {
+        "n_seeds": 10,
+        "net_pnl_mean": -37.58150000000019,
+        "net_pnl_median": -37.757600000000515,
+        "net_pnl_std": 3.0580915257720562,
+        "max_drawdown_mean": 37.82363000000031,
+        "fill_count_mean": 844.3,
+        "executed_volume_mean": 3003.2189999999996,
+        "halt_rate": 0.0
+      },
+      "C": {
+        "n_seeds": 10,
+        "net_pnl_mean": -11.666329999999977,
+        "net_pnl_median": -10.889650000000042,
+        "net_pnl_std": 3.3437850791680392,
+        "max_drawdown_mean": 12.278749999999869,
+        "fill_count_mean": 86.1,
+        "executed_volume_mean": 394.169,
+        "halt_rate": 0.0
+      },
+      "D": {
+        "n_seeds": 10,
+        "net_pnl_mean": -2.4061599999999777,
+        "net_pnl_median": -2.124999999999986,
+        "net_pnl_std": 2.088917067764992,
+        "max_drawdown_mean": 3.5963999999999943,
+        "fill_count_mean": 15.6,
+        "executed_volume_mean": 74.088,
+        "halt_rate": 0.0
+      },
+      "E": {
+        "n_seeds": 10,
+        "net_pnl_mean": -2.3991900000000386,
+        "net_pnl_median": -1.5750000000000597,
+        "net_pnl_std": 2.2631618533223072,
+        "max_drawdown_mean": 3.7265799999999842,
+        "fill_count_mean": 13.5,
+        "executed_volume_mean": 60.238,
+        "halt_rate": 0.0
+      }
+    }
+  }
+}

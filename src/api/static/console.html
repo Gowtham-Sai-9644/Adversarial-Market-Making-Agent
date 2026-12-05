@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trading Console — Adversarial Market-Making Agent</title>
+  <style>
+    :root {
+      --bg: #04070d;
+      --panel: rgba(10, 16, 30, 0.36);
+      --subpanel: rgba(6, 10, 20, 0.32);
+      --border: rgba(56, 189, 248, 0.24);
+      --text: #f8fafc;
+      --muted: #b3c4da;
+      --accent: #38bdf8;
+      --bid: #22c55e;
+      --ask: #ef4444;
+      --warn: #f59e0b;
+      --sidebar-w: 268px;
+      --rail-w: 56px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 14px 18px 24px;
+      line-height: 1.4;
+      overflow-x: hidden;
+    }
+
+    /* Clearly visible blurred rotating AI background layers */
+    .bg-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background: #04070d;
+    }
+    .bg-slide {
+      position: absolute;
+      inset: -6%;
+      background-size: cover;
+      background-position: center;
+      filter: blur(5.5px) saturate(1.32) brightness(1.12) contrast(1.06);
+      opacity: 0;
+      transform: scale(1.04) translate3d(0, 0, 0);
+      transition: opacity 1.1s ease, transform 5.8s linear;
+      will-change: opacity, transform;
+    }
+    .bg-slide.active {
+      opacity: 0.82;
+      transform: scale(1.08) translate3d(0, -0.8%, 0);
+    }
+    .bg-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 40%, rgba(4, 7, 13, 0.14) 0%, rgba(4, 7, 13, 0.44) 84%),
+        linear-gradient(180deg, rgba(4, 7, 13, 0.20) 0%, rgba(4, 7, 13, 0.42) 100%);
+    }
+    .edge-lights {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      box-shadow:
+        inset 0 1px 0 rgba(56, 189, 248, 0.55),
+        inset 2px 0 28px rgba(56, 189, 248, 0.18),
+        inset -2px 0 28px rgba(99, 102, 241, 0.20),
+        inset 0 -2px 32px rgba(56, 189, 248, 0.16);
+      background:
+        radial-gradient(ellipse 65% 150px at 50% 0%, rgba(56, 189, 248, 0.18), transparent 70%),
+        radial-gradient(ellipse 170px 60% at 0% 45%, rgba(56, 189, 248, 0.15), transparent 70%),
+        radial-gradient(ellipse 170px 60% at 100% 55%, rgba(99, 102, 241, 0.16), transparent 70%);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .bg-slide { transition: opacity 1.1s ease; transform: none !important; }
+    }
+
+    .console-shell { position: relative; z-index: 2; }
+
+    /* Workspace layout: Collapsible Left Rail / Dashboard + Flex-Resizing Main Console (no overlap) */
+    .workspace {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      width: 100%;
+    }
+    .left-sidebar {
+      width: var(--sidebar-w);
+      flex: 0 0 auto;
+      position: sticky;
+      top: 14px;
+      max-height: calc(100vh - 28px);
+      overflow-y: auto;
+      overflow-x: hidden;
+      background: rgba(8, 14, 27, 0.56);
+      border: 1px solid rgba(56, 189, 248, 0.30);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(125, 211, 252, 0.22);
+      border-radius: 12px;
+      padding: 12px;
+      backdrop-filter: blur(14px);
+      transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), padding 0.28s ease;
+      z-index: 15;
+    }
+    .left-sidebar.shrunk {
+      width: var(--rail-w);
+      padding: 10px 8px;
+    }
+    .rail-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .left-sidebar.shrunk .rail-controls {
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 0;
+      margin-bottom: 0;
+      border-bottom: none;
+    }
+    .rail-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .left-sidebar.shrunk .rail-icons {
+      flex-direction: column;
+      gap: 10px;
+    }
+    .rail-icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: #93c5fd;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      flex-shrink: 0;
+    }
+    .rail-icon-btn:hover, .rail-icon-btn.active {
+      background: rgba(56, 189, 248, 0.20);
+      border-color: rgba(56, 189, 248, 0.72);
+      color: #f0f9ff;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+    }
+    .left-sidebar.shrunk .sidebar-title,
+    .left-sidebar.shrunk .sidebar-actions,
+    .left-sidebar.shrunk .sidebar-body {
+      display: none;
+    }
+    .sidebar-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .sidebar-actions { display: flex; gap: 4px; }
+    .mini-btn {
+      background: rgba(15, 23, 42, 0.72);
+      color: var(--muted);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 5px;
+      padding: 3px 7px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .mini-btn:hover { color: var(--text); border-color: rgba(56, 189, 248, 0.55); }
+    .sidebar-section { margin-bottom: 14px; }
+    .sidebar-section-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .side-nav { display: flex; flex-direction: column; gap: 4px; }
+    .side-nav a {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 12.5px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.42);
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+    .side-nav a:hover { border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.12); }
+    .strat-pills { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+    .strat-pill {
+      padding: 6px 0;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .strat-pill.active {
+      background: rgba(56, 189, 248, 0.20);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #e0f2fe;
+    }
+    .run-history { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+    .run-item {
+      text-align: left;
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: rgba(6, 10, 20, 0.56);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      color: var(--text);
+      font-size: 11.5px;
+      font-family: ui-monospace, monospace;
+      cursor: pointer;
+    }
+    .run-item:hover { border-color: rgba(56, 189, 248, 0.5); }
+    .main-pane { flex: 1 1 0%; min-width: 0; transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    @media (max-width: 760px) {
+      .workspace { flex-direction: column; }
+      .left-sidebar, .left-sidebar.shrunk { width: 100%; position: static; max-height: none; }
+      .left-sidebar.shrunk .rail-icons { flex-direction: row; }
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 12px;
+      padding: 12px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.18);
+      border-radius: 10px;
+      backdrop-filter: blur(14px);
+    }
+    .title-block h1 { font-size: 16px; margin: 0 0 4px 0; font-weight: 600; letter-spacing: -0.01em; }
+    .sim-pill {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      margin-right: 8px;
+    }
+    .status-line { font-size: 12px; color: var(--muted); display: inline; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    label { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+    select, input, button.primary-btn {
+      background: var(--subpanel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    button.primary-btn {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: #38bdf8;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 8px 16px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    button.primary-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35); }
+    button.primary-btn:disabled { opacity: 0.5; cursor: wait; }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid rgba(56, 189, 248, 0.20);
+      box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.16);
+      border-radius: 8px;
+      padding: 10px 12px;
+      backdrop-filter: blur(10px);
+    }
+    .kpi .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+    .kpi .v { font-size: 15.5px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 4px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65); }
+    .kpi .sub { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; margin-top: 2px; }
+
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid rgba(56, 189, 248, 0.20);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(125, 211, 252, 0.18);
+      border-radius: 10px;
+      padding: 14px;
+      backdrop-filter: blur(10px);
+    }
+    .card h2 {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0 0 10px 0;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .col-8 { grid-column: span 8; }
+    .col-4 { grid-column: span 4; }
+    .col-6 { grid-column: span 6; }
+    .col-12 { grid-column: span 12; }
+    @media (max-width: 1100px) { .col-8, .col-4, .col-6 { grid-column: span 12; } }
+    canvas { width: 100%; height: 220px; display: block; background: var(--subpanel); border-radius: 6px; border: 1px solid rgba(56, 189, 248, 0.14); }
+    .book-row {
+      display: grid;
+      grid-template-columns: 74px 1fr 68px;
+      align-items: center;
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      margin-bottom: 4px;
+      gap: 8px;
+    }
+    .bar-wrap { background: var(--subpanel); height: 14px; border-radius: 3px; overflow: hidden; }
+    .bar-bid { background: rgba(34, 197, 94, 0.55); height: 100%; }
+    .bar-ask { background: rgba(239, 68, 68, 0.55); height: 100%; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 768px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
+    .metric-box { background: var(--subpanel); border: 1px solid rgba(56, 189, 248, 0.16); border-radius: 6px; padding: 8px 10px; }
+    .metric-box .k { font-size: 11px; color: var(--muted); }
+    .metric-box .v { font-size: 14px; font-weight: 600; margin-top: 3px; font-family: ui-monospace, monospace; }
+    .alerts { max-height: 210px; overflow-y: auto; font-size: 12px; font-family: ui-monospace, monospace; }
+    .alert-item { padding: 5px 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; margin-right: 6px; }
+    .badge-ok { background: rgba(34, 197, 94, 0.18); color: var(--bid); }
+    .badge-warn { background: rgba(245, 158, 11, 0.22); color: var(--warn); }
+    .badge-danger { background: rgba(239, 68, 68, 0.22); color: var(--ask); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; font-family: ui-monospace, monospace; }
+    th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: rgba(8, 14, 27, 0.92); }
+    .scroll-table { max-height: 240px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div class="bg-stage" aria-hidden="true">
+    <div class="bg-slide active" style="background-image: url('/static/assets/backgrounds/bg1_infrastructure.png');"></div>
+    <div class="bg-slide" style="background-image: url('/static/assets/backgrounds/bg2_orderbook.png');"></div>
+    <div class="bg-slide" style="background-image: url('/static/assets/backgrounds/bg3_neural_quant.png');"></div>
+    <div class="bg-slide" style="background-image: url('/static/assets/backgrounds/bg4_liquidity_streams.png');"></div>
+    <div class="bg-slide" style="background-image: url('/static/assets/backgrounds/bg5_cybernetic_arch.png');"></div>
+  </div>
+  <div class="bg-overlay" aria-hidden="true"></div>
+  <div class="edge-lights" aria-hidden="true"></div>
+
+  <div class="console-shell">
+    <div class="workspace">
+      <!-- Reserved Left Dashboard Space: shrinks to Home + Dashboard icons (console expands) / expands to full menu (console shrinks) -->
+      <aside id="leftSidebar" class="left-sidebar shrunk" aria-label="Left Console Dashboard">
+        <div class="rail-controls">
+          <div class="rail-icons">
+            <a id="railHomeBtn" class="rail-icon-btn" href="/" title="Landing Page (Home)" aria-label="Landing Page (Home)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 10.5L12 3l9 7.5"></path>
+                <path d="M5 9.5V21h14V9.5"></path>
+              </svg>
+            </a>
+            <button id="toggleSidebarBtn" class="rail-icon-btn" type="button" aria-expanded="false" aria-controls="leftSidebarBody" title="Open / Close Dashboard" aria-label="Open / Close Dashboard">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+              </svg>
+            </button>
+          </div>
+          <span class="sidebar-title">Dashboard</span>
+          <div class="sidebar-actions">
+            <button id="closeSidebarBtn" class="mini-btn" type="button" title="Shrink dashboard">‹</button>
+          </div>
+        </div>
+
+        <div id="leftSidebarBody" class="sidebar-body">
+          <div class="sidebar-section">
+            <div class="sidebar-section-label">Quick Jump</div>
+            <nav class="side-nav">
+              <a href="#sec-telemetry">Live Telemetry &amp; Quotes</a>
+              <a href="#sec-book">Top-5 Order Book</a>
+              <a href="#sec-curves">Equity &amp; Inventory</a>
+              <a href="#sec-metrics">Metrics &amp; Risk Alerts</a>
+              <a href="#sec-fills">Executed Fills</a>
+              <a href="#sec-benchmarks">Held-Out Benchmarks</a>
+            </nav>
+          </div>
+
+          <div class="sidebar-section">
+            <div class="sidebar-section-label">Quick Strategy (A–E)</div>
+            <div class="strat-pills" id="quickStratPills">
+              <button type="button" class="strat-pill" data-strat="A">A</button>
+              <button type="button" class="strat-pill" data-strat="B">B</button>
+              <button type="button" class="strat-pill" data-strat="C">C</button>
+              <button type="button" class="strat-pill" data-strat="D">D</button>
+              <button type="button" class="strat-pill active" data-strat="E">E</button>
+            </div>
+          </div>
+
+          <div class="sidebar-section">
+            <div class="sidebar-section-label">Background Layer</div>
+            <div id="consoleBgLabel" style="font-size:11.5px;font-family:ui-monospace,monospace;color:#7dd3fc;">01 / INFRASTRUCTURE</div>
+          </div>
+
+          <div class="sidebar-section">
+            <div class="sidebar-section-label">Recent Runs (SQLite)</div>
+            <div id="runHistoryList" class="run-history">
+              <div style="font-size:11.5px;color:var(--muted);">No runs recorded yet.</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main-pane">
+        <header id="sec-telemetry">
+          <div class="title-block">
+            <h1>Execution &amp; Risk Replay Console (Problem 3)</h1>
+            <span class="sim-pill">SIMULATION ONLY — NOT CONNECTED TO LIVE YUBI EXCHANGE</span>
+            <span class="status-line" id="statusLine">No active simulation run. Select controls and click Run &amp; replay.</span>
+          </div>
+          <div class="controls">
+            <label>Regime / Scenario
+              <select id="scenarioSelect">
+                <option value="mixed_adversarial" selected>mixed_adversarial</option>
+                <option value="adversarial">adversarial</option>
+                <option value="low_vol">low_vol</option>
+                <option value="high_vol">high_vol</option>
+                <option value="trending">trending</option>
+                <option value="mean_reverting">mean_reverting</option>
+                <option value="price_shock">price_shock</option>
+                <option value="liquidity_drought">liquidity_drought</option>
+                <option value="high_ofi">high_ofi</option>
+                <option value="opp_informed">opp_informed</option>
+                <option value="opp_spoof">opp_spoof</option>
+                <option value="opp_large">opp_large</option>
+                <option value="opp_momentum">opp_momentum</option>
+                <option value="opp_normal">opp_normal</option>
+                <option value="opp_random">opp_random</option>
+              </select>
+            </label>
+            <label>Strategy (A–E)
+              <select id="strategySelect">
+                <option value="A">A — Fixed Mid Baseline</option>
+                <option value="B">B — Inventory-Aware</option>
+                <option value="C">C — Volatility-Aware (AS)</option>
+                <option value="D">D — Adverse-Selection Defense</option>
+                <option value="E" selected>E — Integrated Final</option>
+              </select>
+            </label>
+            <label>Seed
+              <input id="seedInput" type="number" value="100" min="0" max="999999" style="width: 78px;" />
+            </label>
+            <label>Steps
+              <input id="stepsInput" type="number" value="600" min="50" max="8000" style="width: 78px;" />
+            </label>
+            <label>Latency (ms)
+              <input id="latencyInput" type="number" value="20" min="0" max="2000" style="width: 78px;" />
+            </label>
+            <button id="runBtn" class="primary-btn">Run &amp; replay</button>
+          </div>
+        </header>
+
+        <div class="kpi-strip">
+          <div class="kpi">
+            <div class="k">Market BBO &amp; Spread</div>
+            <div class="v" id="kpiBbo">Unavailable</div>
+            <div class="sub" id="kpiMidSpread">Mid: — | Spread: —</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Fair Value &amp; Reservation</div>
+            <div class="v" id="kpiFair">Unavailable</div>
+            <div class="sub" id="kpiRes">Reservation: —</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Agent Quotes (Bid / Ask)</div>
+            <div class="v" id="kpiQuotes">Unavailable</div>
+            <div class="sub" id="kpiQuoteSizes">Sizes: —</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Inventory &amp; Risk Status</div>
+            <div class="v" id="kpiInv">Unavailable</div>
+            <div class="sub" id="kpiHalt">Status: IDLE</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Realized / Unrealized PnL</div>
+            <div class="v" id="kpiPnl">Unavailable</div>
+            <div class="sub" id="kpiDrawdown">Drawdown: —</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Vol / Flow / Toxicity</div>
+            <div class="v" id="kpiVolFlow">Unavailable</div>
+            <div class="sub" id="kpiTox">AdvRisk(B/A): — | Spoof: —</div>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card col-8">
+            <h2><span>Mid Price, Fair Value &amp; Agent Quotes (Simulated)</span><span id="regimeTag">Regime: —</span></h2>
+            <canvas id="priceCanvas" width="800" height="220"></canvas>
+          </div>
+          <div id="sec-book" class="card col-4">
+            <h2>Top-5 Simulated L2 Order Book</h2>
+            <div id="bookContainer" style="color:#9fb0c7;font-size:12px;">No market snapshot loaded yet.</div>
+          </div>
+
+          <div id="sec-curves" class="card col-6">
+            <h2>Historical Equity / Net PnL Curve (Simulated)</h2>
+            <canvas id="equityCanvas" width="600" height="200"></canvas>
+          </div>
+          <div class="card col-6">
+            <h2>Inventory Trajectory (Max ±30 Lots)</h2>
+            <canvas id="invCanvas" width="600" height="200"></canvas>
+          </div>
+
+          <div id="sec-metrics" class="card col-8">
+            <h2>Execution, Risk &amp; Decomposition Statistics</h2>
+            <div class="metrics-grid" id="metricsGrid">
+              <div class="metric-box"><div class="k">Status</div><div class="v">Unavailable</div></div>
+            </div>
+          </div>
+          <div class="card col-4">
+            <h2>Adversarial &amp; Risk Alerts</h2>
+            <div class="alerts" id="alertsBox"><div class="alert-item" style="color:#9fb0c7;">No alerts yet.</div></div>
+          </div>
+
+          <div id="sec-fills" class="card col-12">
+            <h2>Executed Fills</h2>
+            <div class="scroll-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fill ID</th><th>TS (ms)</th><th>Side</th><th>Price</th><th>Qty</th><th>Fee</th><th>Mid@Fill</th><th>Taker</th>
+                  </tr>
+                </thead>
+                <tbody id="fillsBody">
+                  <tr><td colspan="8" style="text-align:center;color:#9fb0c7;">No fills recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="sec-benchmarks" class="card col-12">
+            <h2>Held-Out Benchmark Results (benchmarks/results.json)</h2>
+            <div class="scroll-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Group / Scenario</th><th>Strategy</th><th>Net PnL (Mean ± Std)</th><th>Median</th><th>Sharpe/100 (non-ann.)</th><th>Max DD</th><th>Spread Cap</th><th>Adv Sel Cost</th><th>Halt %</th>
+                  </tr>
+                </thead>
+                <tbody id="benchBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const runBtn = document.getElementById("runBtn");
+    const statusLine = document.getElementById("statusLine");
+    const strategySelect = document.getElementById("strategySelect");
+    let activeWs = null;
+
+    function fmt(v, d = 2) {
+      if (v === null || v === undefined || Number.isNaN(v)) return "Unavailable";
+      return Number(v).toFixed(d);
+    }
+
+    function drawLineChart(canvas, seriesList, zeroLine = false) {
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const allVals = seriesList.flatMap(s => s.data.filter(v => v !== null && v !== undefined));
+      if (allVals.length < 2) return;
+      let minV = Math.min(...allVals);
+      let maxV = Math.max(...allVals);
+      if (Math.abs(maxV - minV) < 1e-9) { minV -= 1; maxV += 1; }
+      const pad = 18;
+      const toX = (i, n) => pad + (i / Math.max(1, n - 1)) * (w - 2 * pad);
+      const toY = (v) => h - pad - ((v - minV) / (maxV - minV)) * (h - 2 * pad);
+
+      if (zeroLine && minV < 0 && maxV > 0) {
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad, toY(0));
+        ctx.lineTo(w - pad, toY(0));
+        ctx.stroke();
+      }
+
+      for (const s of seriesList) {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.width || 1.6;
+        ctx.beginPath();
+        let started = false;
+        const n = s.data.length;
+        for (let i = 0; i < n; i++) {
+          const v = s.data[i];
+          if (v === null || v === undefined) { started = false; continue; }
+          const x = toX(i, n), y = toY(v);
+          if (!started) { ctx.moveTo(x, y); started = true; }
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#9fb0c7";
+      ctx.font = "11px ui-monospace, monospace";
+      ctx.fillText(fmt(maxV, 2), 4, 13);
+      ctx.fillText(fmt(minV, 2), 4, h - 4);
+    }
+
+    function updateFrameKPIs(f) {
+      document.getElementById("kpiBbo").textContent = `${fmt(f.best_bid, 2)} / ${fmt(f.best_ask, 2)}`;
+      document.getElementById("kpiMidSpread").textContent = `Mid: ${fmt(f.mid, 3)} | Spread: ${fmt(f.spread, 2)}`;
+      document.getElementById("kpiFair").textContent = fmt(f.fair, 4);
+      document.getElementById("kpiRes").textContent = `Reservation: ${fmt(f.reservation, 4)}`;
+      const bidTxt = f.bid_price ? fmt(f.bid_price, 2) : (f.withdraw_bid ? "WITHDRAWN" : "NONE");
+      const askTxt = f.ask_price ? fmt(f.ask_price, 2) : (f.withdraw_ask ? "WITHDRAWN" : "NONE");
+      document.getElementById("kpiQuotes").textContent = `${bidTxt} / ${askTxt}`;
+      document.getElementById("kpiQuoteSizes").textContent = `Sizes: ${fmt(f.bid_qty, 0)} / ${fmt(f.ask_qty, 0)}`;
+      document.getElementById("kpiInv").textContent = `${fmt(f.position, 1)} lots`;
+      document.getElementById("kpiHalt").innerHTML = f.halted
+        ? `<span class="badge badge-danger">HALTED</span>${f.halt_reason || "Risk Breach"}`
+        : `<span class="badge badge-ok">ACTIVE</span>Limits: ±30`;
+      document.getElementById("kpiPnl").textContent = `R: ${fmt(f.realized_pnl, 2)} | U: ${fmt(f.unrealized_pnl, 2)}`;
+      document.getElementById("kpiDrawdown").textContent = `Equity: ${fmt(f.equity, 2)} | DD: ${fmt(f.drawdown, 2)}`;
+      document.getElementById("kpiVolFlow").textContent = `σ=${fmt(f.sigma, 4)} | OBI=${fmt(f.obi5, 2)}`;
+      document.getElementById("kpiTox").textContent = `AdvRisk(B/A): ${fmt(f.risk_bid, 2)}/${fmt(f.risk_ask, 2)} | Spoof: ${fmt(f.spoof_score, 2)}`;
+    }
+
+    function renderBook(frame) {
+      const container = document.getElementById("bookContainer");
+      const maxQty = Math.max(1, ...frame.asks.map(l => l[1]), ...frame.bids.map(l => l[1]));
+      let html = "";
+      for (const [px, qty] of [...frame.asks].reverse()) {
+        const pct = Math.min(100, (qty / maxQty) * 100);
+        html += `<div class="book-row"><span style="color:#ef4444">${fmt(px, 2)}</span><div class="bar-wrap"><div class="bar-ask" style="width:${pct}%"></div></div><span>${fmt(qty, 1)}</span></div>`;
+      }
+      html += `<div style="text-align:center;font-size:11px;color:#9fb0c7;margin:4px 0;">— Mid ${fmt(frame.mid, 3)} | Spread ${fmt(frame.spread, 2)} —</div>`;
+      for (const [px, qty] of frame.bids) {
+        const pct = Math.min(100, (qty / maxQty) * 100);
+        html += `<div class="book-row"><span style="color:#22c55e">${fmt(px, 2)}</span><div class="bar-wrap"><div class="bar-bid" style="width:${pct}%"></div></div><span>${fmt(qty, 1)}</span></div>`;
+      }
+      container.innerHTML = html;
+    }
+
+    function renderMetrics(m) {
+      const items = [
+        ["Net PnL", fmt(m.net_pnl, 2)],
+        ["Gross PnL", fmt(m.gross_pnl, 2)],
+        ["Realized / Unrealized", `${fmt(m.realized_pnl, 2)} / ${fmt(m.unrealized_pnl, 2)}`],
+        ["Fees", fmt(m.fees, 2)],
+        ["Spread Capture", fmt(m.spread_capture, 2)],
+        ["Adverse Sel Cost", fmt(m.adverse_sel_cost, 2)],
+        ["Inventory Reval", fmt(m.inventory_reval, 2)],
+        ["Sharpe (100-upd, non-ann.)", fmt(m.sharpe_100, 3)],
+        ["Max Drawdown", fmt(m.max_drawdown, 2)],
+        ["Fills / Partial", `${m.fill_count} / ${m.partial_fill_count}`],
+        ["Fill Rate / Q-to-F", `${fmt(m.fill_rate * 100, 2)}% / ${fmt(m.quote_to_fill, 1)}`],
+        ["Rejects / Cancels", `${m.order_rejection_count} / ${m.cancellation_count}`],
+        ["Avg / MaxAbs Inv", `${fmt(m.avg_inventory, 2)} / ${fmt(m.max_abs_inventory, 1)}`],
+        ["Decision Lat p50/p95", `${fmt(m.decision_latency_p50_us, 1)} / ${fmt(m.decision_latency_p95_us, 1)} us`],
+        ["Sim Wire Lat p95", `${fmt(m.simulated_latency_p95_ms, 0)} ms (cfg ${m.configured_latency_ms}ms)`],
+        ["Throughput", `${fmt(m.throughput_events_per_sec, 0)} ev/s`],
+      ];
+      document.getElementById("metricsGrid").innerHTML = items.map(
+        ([k, v]) => `<div class="metric-box"><div class="k">${k}</div><div class="v">${v}</div></div>`
+      ).join("");
+    }
+
+    function renderAlerts(alerts) {
+      const box = document.getElementById("alertsBox");
+      if (!alerts.length) {
+        box.innerHTML = `<div class="alert-item" style="color:#9fb0c7;">No alerts recorded for this run.</div>`;
+        return;
+      }
+      box.innerHTML = alerts.slice(0, 80).map(a => {
+        const cls = a.type === "RISK_HALT" ? "badge-danger" : "badge-warn";
+        return `<div class="alert-item"><span class="badge ${cls}">${a.type}</span>ts=${a.ts} ${a.detail}</div>`;
+      }).join("");
+    }
+
+    function renderFills(fills) {
+      const tbody = document.getElementById("fillsBody");
+      if (!fills.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#9fb0c7;">No fills executed in this run.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = fills.slice(0, 150).map(f =>
+        `<tr><td>${f.fill_id}</td><td>${f.ts}</td><td style="color:${f.side === 'BUY' ? '#22c55e' : '#ef4444'}">${f.side}</td><td>${fmt(f.price, 2)}</td><td>${fmt(f.qty, 1)}</td><td>${fmt(f.fee, 4)}</td><td>${fmt(f.mid_at_fill, 2)}</td><td>${f.is_taker ? 'YES' : 'NO'}</td></tr>`
+      ).join("");
+    }
+
+    async function loadRunHistory() {
+      try {
+        const resp = await fetch("/api/runs");
+        const json = await resp.json();
+        const box = document.getElementById("runHistoryList");
+        const runs = json.runs || [];
+        if (!runs.length) {
+          box.innerHTML = `<div style="font-size:11.5px;color:var(--muted);">No runs recorded yet.</div>`;
+          return;
+        }
+        box.innerHTML = runs.slice(0, 12).map(r =>
+          `<button type="button" class="run-item" data-run-id="${r.run_id}">` +
+          `${r.strategy} · ${r.scenario}<br><span style="color:#9fb0c7;">PnL ${fmt(r.net_pnl, 2)} · DD ${fmt(r.max_drawdown, 2)}</span></button>`
+        ).join("");
+        box.querySelectorAll(".run-item").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const rid = btn.getAttribute("data-run-id");
+            const r = await fetch(`/api/runs/${rid}`);
+            if (!r.ok) return;
+            const d = await r.json();
+            renderStaticRun(d);
+          });
+        });
+      } catch (_) {}
+    }
+
+    let lastChartFrames = null;
+    function redrawAllCharts(frames) {
+      if (!frames || !frames.length) return;
+      lastChartFrames = frames;
+      drawLineChart(document.getElementById("priceCanvas"), [
+        { data: frames.map(f => f.mid), color: "#38bdf8", width: 1.7 },
+        { data: frames.map(f => f.fair), color: "#e2e8f0", width: 1.0 },
+        { data: frames.map(f => f.bid_price), color: "#22c55e", width: 1.1 },
+        { data: frames.map(f => f.ask_price), color: "#ef4444", width: 1.1 },
+      ]);
+      drawLineChart(document.getElementById("equityCanvas"), [{ data: frames.map(f => f.equity), color: "#a855f7", width: 1.8 }], true);
+      drawLineChart(document.getElementById("invCanvas"), [{ data: frames.map(f => f.position), color: "#f59e0b", width: 1.6 }], true);
+    }
+
+    function renderStaticRun(d) {
+      document.getElementById("regimeTag").textContent = `Regime: ${d.scenario} (${d.scenario_description || ""})`;
+      renderMetrics(d.metrics);
+      renderAlerts(d.alerts || []);
+      renderFills(d.fills || []);
+      const frames = d.frames || [];
+      if (frames.length) {
+        const last = frames[frames.length - 1];
+        updateFrameKPIs(last);
+        renderBook(last);
+        redrawAllCharts(frames);
+      }
+      statusLine.textContent = `Loaded run ${d.run_id} (${d.scenario}, strategy ${d.strategy}, seed ${d.seed}).`;
+    }
+
+    async function loadBenchmarks() {
+      const resp = await fetch("/api/benchmarks");
+      const json = await resp.json();
+      const tbody = document.getElementById("benchBody");
+      if (!json.available || !json.data) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#9fb0c7;">Benchmarks unavailable (run benchmarks/run_benchmarks.py).</td></tr>`;
+        return;
+      }
+      const rows = [];
+      for (const grp of ["regimes", "opponents", "latency"]) {
+        const g = json.data[grp];
+        if (!g || !g.results) continue;
+        for (const [sc, strats] of Object.entries(g.results)) {
+          for (const [varName, s] of Object.entries(strats)) {
+            rows.push(
+              `<tr><td>${grp}/${sc}</td><td>${varName}</td><td>${fmt(s.net_pnl_mean, 2)} ± ${fmt(s.net_pnl_std, 2)}</td><td>${fmt(s.net_pnl_median, 2)}</td><td>${fmt(s.sharpe_100_mean, 3)}</td><td>${fmt(s.max_drawdown_mean, 2)}</td><td>${fmt(s.spread_capture_mean, 2)}</td><td>${fmt(s.adverse_sel_cost_mean, 2)}</td><td>${fmt(s.halt_rate * 100, 1)}%</td></tr>`
+            );
+          }
+        }
+      }
+      tbody.innerHTML = rows.join("");
+    }
+
+    runBtn.addEventListener("click", async () => {
+      if (activeWs) { activeWs.close(); activeWs = null; }
+      runBtn.disabled = true;
+      statusLine.textContent = "Executing deterministic backtest...";
+
+      const payload = {
+        scenario: document.getElementById("scenarioSelect").value,
+        strategy: strategySelect.value,
+        seed: parseInt(document.getElementById("seedInput").value, 10),
+        steps: parseInt(document.getElementById("stepsInput").value, 10),
+        latency: parseInt(document.getElementById("latencyInput").value, 10),
+      };
+
+      try {
+        const resp = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          statusLine.textContent = "Error: " + (data.detail || resp.statusText);
+          runBtn.disabled = false;
+          return;
+        }
+
+        document.getElementById("regimeTag").textContent = `Regime: ${data.scenario} (${data.scenario_description || ""})`;
+        renderMetrics(data.metrics);
+        renderAlerts(data.alerts || []);
+        renderFills(data.fills || []);
+        loadRunHistory();
+
+        const streamFrames = [];
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}/ws/replay/${data.run_id}`);
+        activeWs = ws;
+
+        ws.onmessage = (evt) => {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === "frame") {
+            const f = msg.frame;
+            streamFrames.push(f);
+            updateFrameKPIs(f);
+            renderBook(f);
+            redrawAllCharts(streamFrames);
+            statusLine.textContent = `Replaying simulated run ${data.run_id} (${msg.index + 1}/${msg.total})`;
+          } else if (msg.type === "done") {
+            statusLine.textContent = `Replay complete — run ${data.run_id} (${payload.scenario}, strategy ${payload.strategy}, seed ${payload.seed}).`;
+            runBtn.disabled = false;
+          }
+        };
+        ws.onerror = () => {
+          statusLine.textContent = "WebSocket error during replay.";
+          runBtn.disabled = false;
+        };
+      } catch (err) {
+        statusLine.textContent = "Request failed: " + err;
+        runBtn.disabled = false;
+      }
+    });
+
+    // Quick strategy pills sync with main dropdown
+    (function initQuickStrats() {
+      const pills = document.querySelectorAll(".strat-pill");
+      function sync(v) {
+        pills.forEach(p => p.classList.toggle("active", p.getAttribute("data-strat") === v));
+      }
+      pills.forEach(p => p.addEventListener("click", () => {
+        strategySelect.value = p.getAttribute("data-strat");
+        sync(strategySelect.value);
+      }));
+      strategySelect.addEventListener("change", () => sync(strategySelect.value));
+    })();
+
+    // Expand / Shrink Left Dashboard Rail (console shrinks/expands beside it with zero overlap)
+    (function initLeftDashboardRail() {
+      const sidebar = document.getElementById("leftSidebar");
+      const toggleBtn = document.getElementById("toggleSidebarBtn");
+      const closeBtn = document.getElementById("closeSidebarBtn");
+
+      function setExpanded(expanded) {
+        sidebar.classList.toggle("shrunk", !expanded);
+        toggleBtn.classList.toggle("active", expanded);
+        toggleBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+        setTimeout(() => redrawAllCharts(lastChartFrames), 300);
+      }
+
+      toggleBtn.addEventListener("click", () => {
+        const isShrunk = sidebar.classList.contains("shrunk");
+        setExpanded(isShrunk);
+      });
+      closeBtn.addEventListener("click", () => setExpanded(false));
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !sidebar.classList.contains("shrunk")) {
+          setExpanded(false);
+        }
+      });
+      window.addEventListener("resize", () => redrawAllCharts(lastChartFrames));
+    })();
+
+    // Sequential blurred AI backgrounds in console
+    (function initConsoleBackgrounds() {
+      const slides = Array.from(document.querySelectorAll(".bg-slide"));
+      const label = document.getElementById("consoleBgLabel");
+      const labels = [
+        "01 / INFRASTRUCTURE",
+        "02 / ORDER BOOK 3D",
+        "03 / NEURAL QUANT",
+        "04 / LIQUIDITY STREAMS",
+        "05 / CYBERNETIC ARCH",
+      ];
+      const urls = [
+        "/static/assets/backgrounds/bg1_infrastructure.png",
+        "/static/assets/backgrounds/bg2_orderbook.png",
+        "/static/assets/backgrounds/bg3_neural_quant.png",
+        "/static/assets/backgrounds/bg4_liquidity_streams.png",
+        "/static/assets/backgrounds/bg5_cybernetic_arch.png",
+      ];
+      urls.forEach(u => { const img = new Image(); img.src = u; });
+      let idx = 0;
+      if (slides.length > 1) {
+        setInterval(() => {
+          slides[idx].classList.remove("active");
+          idx = (idx + 1) % slides.length;
+          slides[idx].classList.add("active");
+          if (label) label.textContent = labels[idx];
+        }, 5500);
+      }
+    })();
+
+    loadBenchmarks();
+    loadRunHistory();
+  </script>
+</body>
+</html>

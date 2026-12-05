@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adversarial Market-Making Agent — Intelligence Behind Every Quote</title>
+  <style>
+    :root {
+      --bg: #04070d;
+      --surface: rgba(11, 17, 29, 0.72);
+      --surface-strong: rgba(13, 20, 35, 0.88);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-hover: rgba(56, 189, 248, 0.45);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #6366f1;
+      --bid: #22c55e;
+      --ask: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* Fixed sequential background layers (never blocks content or interaction) */
+    .bg-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background: #04070d;
+    }
+    .bg-slide {
+      position: absolute;
+      inset: -4%;
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+      transform: scale(1.04) translate3d(0, 0, 0);
+      transition: opacity 1.8s cubic-bezier(0.22, 1, 0.36, 1), transform 8s linear;
+      will-change: opacity, transform;
+    }
+    .bg-slide.active {
+      opacity: 0.46;
+      transform: scale(1.10) translate3d(0, -1.2%, 0);
+    }
+    .bg-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 18% 12%, rgba(56, 189, 248, 0.13), transparent 48%),
+        radial-gradient(ellipse at 82% 24%, rgba(139, 92, 246, 0.12), transparent 50%),
+        radial-gradient(ellipse at 50% 88%, rgba(30, 58, 138, 0.14), transparent 55%),
+        linear-gradient(180deg, rgba(2, 4, 10, 0.62) 0%, rgba(3, 6, 14, 0.54) 38%, rgba(2, 4, 10, 0.86) 82%, rgba(2, 4, 10, 0.96) 100%);
+    }
+    #spaceCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .bg-grid {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(circle at center, black 35%, transparent 90%);
+    }
+    .bg-indicator {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(8, 13, 24, 0.72);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+    }
+    .bg-dot {
+      width: 6px;
+      height: 6px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(148, 163, 184, 0.35);
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    .bg-dot.active { background: var(--accent); width: 16px; border-radius: 4px; }
+
+    /* Foreground container */
+    .shell { position: relative; z-index: 3; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+
+    /* Sticky glass navbar */
+    nav.navbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(4, 7, 13, 0.72);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand-mark {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+    }
+    .nav-menu { display: flex; align-items: center; gap: 22px; }
+    .nav-menu a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      transition: color 0.2s ease;
+    }
+    .nav-menu a:hover, .nav-menu a:focus-visible { color: var(--text); outline: none; }
+    .nav-cta {
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #e0f2fe !important;
+      font-weight: 600 !important;
+    }
+    .nav-cta:hover { background: rgba(56, 189, 248, 0.24); }
+    @media (max-width: 820px) {
+      .nav-hide-mobile { display: none; }
+    }
+
+    /* Hero */
+    .hero {
+      padding: 86px 0 72px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 36px;
+      align-items: center;
+    }
+    @media (max-width: 960px) {
+      .hero { grid-template-columns: 1fr; padding: 54px 0 44px; }
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      margin-bottom: 18px;
+    }
+    .product-kicker {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    h1.hero-title {
+      font-size: clamp(36px, 5vw, 58px);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      margin: 0 0 20px 0;
+      font-weight: 700;
+      background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-sub {
+      font-size: 17px;
+      color: #cbd5e1;
+      max-width: 58ch;
+      margin: 0 0 30px 0;
+      font-weight: 400;
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 22px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      color: #03111c;
+      box-shadow: 0 8px 28px rgba(56, 189, 248, 0.28);
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 34px rgba(56, 189, 248, 0.42); }
+    .btn-secondary {
+      background: rgba(15, 23, 42, 0.72);
+      color: var(--text);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+    }
+    .btn-secondary:hover { border-color: var(--border-hover); background: rgba(30, 41, 59, 0.8); }
+
+    .hero-viz {
+      background: rgba(9, 14, 26, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 16px;
+      padding: 16px;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(125, 211, 252, 0.16);
+    }
+    .viz-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+      margin-bottom: 10px;
+    }
+    .viz-modes { display: inline-flex; gap: 4px; }
+    .viz-mode-btn {
+      padding: 3px 8px;
+      font-size: 10px;
+      font-family: ui-monospace, monospace;
+      font-weight: 600;
+      border-radius: 5px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(15, 23, 42, 0.72);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .viz-mode-btn.active {
+      border-color: rgba(56, 189, 248, 0.7);
+      background: rgba(56, 189, 248, 0.20);
+      color: #e0f2fe;
+    }
+    .viz-bars {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 10px 0 10px;
+    }
+    .viz-meter {
+      background: rgba(6, 10, 18, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 10px;
+      font-family: ui-monospace, monospace;
+      color: var(--muted);
+    }
+    .viz-meter-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .viz-track { height: 4px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); overflow: hidden; }
+    .viz-fill { height: 100%; border-radius: 999px; transition: width 0.2s linear, background-color 0.2s ease; }
+    #heroCanvas { width: 100%; height: 225px; display: block; border-radius: 10px; background: rgba(4, 8, 16, 0.88); border: 1px solid rgba(56, 189, 248, 0.16); }
+    .viz-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .viz-stat {
+      background: rgba(6, 10, 18, 0.75);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .viz-stat .k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .viz-stat .v { font-size: 15px; font-weight: 700; font-family: ui-monospace, monospace; margin-top: 2px; }
+
+    /* Sections */
+    section { padding: 64px 0; border-top: 1px solid rgba(148, 163, 184, 0.10); }
+    .sec-head { max-width: 720px; margin-bottom: 34px; }
+    .sec-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .sec-title { font-size: clamp(24px, 3.2vw, 34px); margin: 0 0 10px 0; letter-spacing: -0.02em; font-weight: 700; }
+    .sec-desc { color: var(--muted); margin: 0; font-size: 15px; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+    @media (max-width: 1024px) {
+      .grid-5 { grid-template-columns: repeat(2, 1fr); }
+      .grid-3 { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .grid-5, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .glass-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      backdrop-filter: blur(14px);
+      transition: border-color 0.25s ease, transform 0.25s ease;
+    }
+    .glass-card:hover { border-color: var(--border-hover); transform: translateY(-2px); }
+    .glass-card h3 { margin: 0 0 8px 0; font-size: 16px; font-weight: 600; }
+    .glass-card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .mono-tag {
+      display: inline-block;
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    .formula-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(4, 7, 13, 0.85);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+      overflow-x: auto;
+    }
+
+    /* Benchmark highlights table */
+    .bench-wrap {
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow-x: auto;
+      backdrop-filter: blur(14px);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; font-family: ui-monospace, monospace; }
+    th, td { padding: 12px 14px; text-align: right; border-bottom: 1px solid var(--border); }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+    tr.highlight td { background: rgba(56, 189, 248, 0.07); font-weight: 600; }
+
+    /* Architecture pipeline */
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 960px) { .pipeline { grid-template-columns: repeat(2, 1fr); } }
+    .pipe-node {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      backdrop-filter: blur(12px);
+    }
+    .pipe-node .step-num { font-size: 11px; color: var(--accent); font-family: ui-monospace, monospace; margin-bottom: 4px; }
+    .pipe-node h4 { margin: 0 0 6px 0; font-size: 14px; }
+    .pipe-node p { margin: 0; font-size: 12px; color: var(--muted); }
+
+    .strat-stats {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px 8px;
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+    }
+    .strat-stat .k { color: var(--muted); font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .strat-stat .v { color: var(--text); font-weight: 600; margin-top: 1px; }
+    .bench-note {
+      margin-top: 12px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(8, 13, 24, 0.72);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .bench-note strong { color: #e2e8f0; }
+
+    /* Final CTA & Footer */
+    .cta-panel {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(99, 102, 241, 0.14));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 18px;
+      padding: 42px 32px;
+      text-align: center;
+      backdrop-filter: blur(16px);
+    }
+    .cta-panel h2 { margin: 0 0 10px 0; font-size: 28px; letter-spacing: -0.02em; }
+    .cta-panel p { margin: 0 auto 24px auto; max-width: 60ch; color: #cbd5e1; font-size: 15px; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 30px 0 44px;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+    }
+
+    /* Scroll reveal */
+    .reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.6s ease, transform 0.6s ease; }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .bg-slide { transition: none; transform: none !important; }
+      .reveal { opacity: 1; transform: none; transition: none; }
+      .viz-fill, .bg-dot { transition: none; }
+      .glass-card:hover, .btn-primary:hover { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sequential full-viewport AI background layers -->
+  <div class="bg-stage" aria-hidden="true">
+    <div class="bg-slide active" style="background-image: url('/static/assets/backgrounds/bg1_infrastructure.png');"></div>
+    <div class="bg-slide" style="background-image: url('/static/assets/backgrounds/bg2_orderbook.png');"></div>
+    <div class="bg-slide" style="background-image: url('/static/assets/backgrounds/bg3_neural_quant.png');"></div>
+    <div class="bg-slide" style="background-image: url('/static/assets/backgrounds/bg4_liquidity_streams.png');"></div>
+    <div class="bg-slide" style="background-image: url('/static/assets/backgrounds/bg5_cybernetic_arch.png');"></div>
+  </div>
+  <div class="bg-overlay" aria-hidden="true"></div>
+  <canvas id="spaceCanvas" aria-hidden="true"></canvas>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <div class="bg-indicator" aria-label="Background visual sequence indicator">
+    <span id="bgLabel">01 / INFRASTRUCTURE</span>
+    <button type="button" class="bg-dot active" aria-label="Background 1"></button>
+    <button type="button" class="bg-dot" aria-label="Background 2"></button>
+    <button type="button" class="bg-dot" aria-label="Background 3"></button>
+    <button type="button" class="bg-dot" aria-label="Background 4"></button>
+    <button type="button" class="bg-dot" aria-label="Background 5"></button>
+  </div>
+
+  <div class="shell">
+    <nav class="navbar" aria-label="Main Navigation">
+      <div class="nav-inner">
+        <a class="brand" href="/">
+          <span class="brand-mark"></span>
+          <span>Adversarial MM Agent</span>
+        </a>
+        <div class="nav-menu">
+          <a class="nav-hide-mobile" href="#capabilities">Capabilities</a>
+          <a class="nav-hide-mobile" href="#strategies">Strategies A–E</a>
+          <a class="nav-hide-mobile" href="#benchmarks">Benchmarks</a>
+          <a class="nav-hide-mobile" href="#architecture">Architecture</a>
+          <a class="nav-cta" href="/console">Launch Trading Console</a>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container">
+      <!-- Hero -->
+      <section class="hero" style="border-top: none;">
+        <div>
+          <div class="eyebrow">Yubi Engineering Campus Challenge · Problem 3</div>
+          <div class="product-kicker">ADVERSARIAL MARKET-MAKING AGENT</div>
+          <h1 class="hero-title">Intelligence Behind Every Quote.</h1>
+          <p class="hero-sub">
+            An automated, risk-gated liquidity engine uniting causal fair-value estimation, Avellaneda-Stoikov
+            inventory skewing, deterministic per-side adverse-selection defense, and atomic pre-trade invariants
+            under synthetic adversarial stress.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/console">Launch Trading Console →</a>
+            <a class="btn btn-secondary" href="#architecture">Explore Architecture</a>
+          </div>
+        </div>
+
+        <div class="hero-viz">
+          <div class="viz-head">
+            <span id="vizHeaderTitle">ADVERSARIAL ORDER-BOOK ENGINE</span>
+            <div class="viz-modes" role="group" aria-label="Dynamic regime preview">
+              <button type="button" class="viz-mode-btn active" data-mode="mixed">MIXED</button>
+              <button type="button" class="viz-mode-btn" data-mode="spoof">SPOOF</button>
+              <button type="button" class="viz-mode-btn" data-mode="sweep">SWEEP</button>
+            </div>
+          </div>
+          <canvas id="heroCanvas" width="500" height="225" aria-label="Dynamic order book and adversarial quoting simulation"></canvas>
+          <div class="viz-bars">
+            <div class="viz-meter">
+              <div class="viz-meter-row"><span>SPOOF TRUST</span><span id="vizTrustVal" style="color:#7dd3fc;">94%</span></div>
+              <div class="viz-track"><div id="vizTrustBar" class="viz-fill" style="width:94%;background:#38bdf8;"></div></div>
+            </div>
+            <div class="viz-meter">
+              <div class="viz-meter-row"><span>BID TOXICITY</span><span id="vizBidToxVal" style="color:#22c55e;">0.14</span></div>
+              <div class="viz-track"><div id="vizBidToxBar" class="viz-fill" style="width:14%;background:#22c55e;"></div></div>
+            </div>
+            <div class="viz-meter">
+              <div class="viz-meter-row"><span>ASK TOXICITY</span><span id="vizAskToxVal" style="color:#f59e0b;">0.21</span></div>
+              <div class="viz-track"><div id="vizAskToxBar" class="viz-fill" style="width:21%;background:#f59e0b;"></div></div>
+            </div>
+          </div>
+          <div class="viz-stats">
+            <div class="viz-stat">
+              <div class="k">Strategy E Max DD</div>
+              <div class="v" id="statDD" data-target="3.61">—</div>
+            </div>
+            <div class="viz-stat">
+              <div class="k">Throughput</div>
+              <div class="v" id="statTput">105k ev/s</div>
+            </div>
+            <div class="viz-stat">
+              <div class="k">Risk Halts (E)</div>
+              <div class="v" id="statHalts" style="color: var(--bid);">0.0%</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Capabilities -->
+      <section id="capabilities" class="reveal">
+        <div class="sec-head">
+          <div class="sec-kicker">Platform Capabilities</div>
+          <h2 class="sec-title">Engineered for Toxic Order Flow &amp; Zero-Bypass Risk</h2>
+          <p class="sec-desc">Every signal, quoting rule, and execution transition is deterministic, auditable, and strictly causal.</p>
+        </div>
+        <div class="grid-3">
+          <div class="glass-card">
+            <span class="mono-tag">market_data &amp; orderbook</span>
+            <h3>Causal Microstructure</h3>
+            <p>Validates L2 updates and trades, rejects crossed or out-of-order ticks, and extracts OBI, microprice, Cont-Kukanov-Stoikov OFI, and level 2–5 depth churn.</p>
+          </div>
+          <div class="glass-card">
+            <span class="mono-tag">pricing &amp; strategy</span>
+            <h3>Avellaneda-Stoikov Quoting</h3>
+            <p>Adapts half-spreads dynamically to causal EWMA volatility while clamping quotes to valid 0.01 ticks with strict post-only non-crossing guarantees.</p>
+          </div>
+          <div class="glass-card">
+            <span class="mono-tag">adverse_selection</span>
+            <h3>Per-Side Toxicity Defense</h3>
+            <p>Separates informed buyer pressure from seller sweeps via flow z-score, run length, price impact, and own-fill 10-step markouts—without opaque ML.</p>
+          </div>
+          <div class="glass-card">
+            <span class="mono-tag">spoof_trust</span>
+            <h3>Spoof-Trust Attenuation</h3>
+            <p>Detects flickering multi-level depth churn paired with skewed OBI and automatically scales down microprice and OBI trust during spoofing windows.</p>
+          </div>
+          <div class="glass-card">
+            <span class="mono-tag">risk &amp; execution</span>
+            <h3>Atomic RLock Risk Gate</h3>
+            <p>Strategy has zero handle to RiskEngine. ExecutionEngine enforces worst-case exposure, cumulative reduce-only limits, idempotent fills, and emergency flatten.</p>
+          </div>
+          <div class="glass-card">
+            <span class="mono-tag">backtesting</span>
+            <h3>Deterministic Replay &amp; API</h3>
+            <p>Event-driven 100 ms simulator with wire latency, queue priority, 8 market regimes, 6 synthetic opponents, SQLite persistence, and WebSocket frame replay.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Five Strategies -->
+      <section id="strategies" class="reveal">
+        <div class="sec-head">
+          <div class="sec-kicker">Progressive Ablation Architecture</div>
+          <h2 class="sec-title">Five Feature-Flagged Strategy Variants (A–E)</h2>
+          <p class="sec-desc">Controlled progression from naive static quoting (<code>A</code>) to inventory control (<code>B</code>), Avellaneda-Stoikov volatility spreads (<code>C</code>), per-side adverse-selection defense (<code>D</code>), and integrated fair-value &amp; spoof protection (<code>E</code>). Held-out metrics below reflect 8 regimes × 10 seeds (80 runs/variant, 3,000 steps).</p>
+        </div>
+        <div class="grid-5">
+          <div class="glass-card" id="stratCardA">
+            <span class="mono-tag">VARIANT A</span>
+            <h3>Fixed Mid Baseline</h3>
+            <p>Static 2-tick half-spread around mid-price. No inventory skew or size scaling; hits RiskEngine caps under persistent trends.</p>
+            <div class="strat-stats">
+              <div class="strat-stat"><div class="k">Mean PnL</div><div class="v" data-stat="A-mean">-45.94</div></div>
+              <div class="strat-stat"><div class="k">Median PnL</div><div class="v" data-stat="A-med">-25.62</div></div>
+              <div class="strat-stat"><div class="k">Max DD</div><div class="v" data-stat="A-dd">61.49</div></div>
+              <div class="strat-stat"><div class="k">Halt Rate</div><div class="v" data-stat="A-halt">22.5%</div></div>
+            </div>
+          </div>
+          <div class="glass-card" id="stratCardB">
+            <span class="mono-tag">VARIANT B</span>
+            <h3>Inventory-Aware</h3>
+            <p>Adds reservation-price skew and linear inventory size tapering, eliminating risk halts (<code>0.0%</code>) at the cost of adverse passive fills.</p>
+            <div class="strat-stats">
+              <div class="strat-stat"><div class="k">Mean PnL</div><div class="v" data-stat="B-mean">-24.14</div></div>
+              <div class="strat-stat"><div class="k">Median PnL</div><div class="v" data-stat="B-med">-23.48</div></div>
+              <div class="strat-stat"><div class="k">Max DD</div><div class="v" data-stat="B-dd">26.42</div></div>
+              <div class="strat-stat"><div class="k">Halt Rate</div><div class="v" data-stat="B-halt">0.0%</div></div>
+            </div>
+          </div>
+          <div class="glass-card" id="stratCardC">
+            <span class="mono-tag">VARIANT C</span>
+            <h3>Volatility-Aware</h3>
+            <p>Adds microprice reference and Avellaneda-Stoikov EWMA volatility spreads, cutting drawdown by ~70% relative to B.</p>
+            <div class="strat-stats">
+              <div class="strat-stat"><div class="k">Mean PnL</div><div class="v" data-stat="C-mean">-1.68</div></div>
+              <div class="strat-stat"><div class="k">Median PnL</div><div class="v" data-stat="C-med">-8.56</div></div>
+              <div class="strat-stat"><div class="k">Max DD</div><div class="v" data-stat="C-dd">7.91</div></div>
+              <div class="strat-stat"><div class="k">Halt Rate</div><div class="v" data-stat="C-halt">0.0%</div></div>
+            </div>
+          </div>
+          <div class="glass-card" id="stratCardD">
+            <span class="mono-tag">VARIANT D</span>
+            <h3>Toxicity Defense</h3>
+            <p>Adds per-side logistic adverse-selection widening and 20-update exposed-side withdrawal, turning mean cross-regime PnL positive.</p>
+            <div class="strat-stats">
+              <div class="strat-stat"><div class="k">Mean PnL</div><div class="v" data-stat="D-mean">+1.19</div></div>
+              <div class="strat-stat"><div class="k">Median PnL</div><div class="v" data-stat="D-med">-0.38</div></div>
+              <div class="strat-stat"><div class="k">Max DD</div><div class="v" data-stat="D-dd">3.96</div></div>
+              <div class="strat-stat"><div class="k">Halt Rate</div><div class="v" data-stat="D-halt">0.0%</div></div>
+            </div>
+          </div>
+          <div class="glass-card" id="stratCardE" style="border-color: rgba(56, 189, 248, 0.45);">
+            <span class="mono-tag">VARIANT E · FINAL</span>
+            <h3>Integrated Engine</h3>
+            <p>Unites full causal fair value, spoof-trust attenuation, and soft/hard inventory liquidation for lowest drawdown and highest mean PnL.</p>
+            <div class="strat-stats">
+              <div class="strat-stat"><div class="k">Mean PnL</div><div class="v" data-stat="E-mean" style="color:var(--bid);">+3.01</div></div>
+              <div class="strat-stat"><div class="k">Median PnL</div><div class="v" data-stat="E-med">-0.10</div></div>
+              <div class="strat-stat"><div class="k">Max DD</div><div class="v" data-stat="E-dd">3.61</div></div>
+              <div class="strat-stat"><div class="k">Halt Rate</div><div class="v" data-stat="E-halt" style="color:var(--bid);">0.0%</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Adverse Selection & Inventory/Risk -->
+      <section class="reveal">
+        <div class="grid-2">
+          <div class="glass-card">
+            <div class="sec-kicker">Adverse-Selection Protection</div>
+            <h3>Per-Side Logistic Scoring &amp; Selective Withdrawal</h3>
+            <p>A single large print alone does not trigger panic widening. Toxicity requires directional confirmation across flow z-score, consecutive trade runs, short-horizon price impact, volatility bursts, and realized post-fill adverse markouts.</p>
+            <div class="formula-box">logit_s = 0.6*max(z_s,0) + 0.35*max(run_s-2,0) + 0.8*max(impact_s,0) + 1.0*markout_s + 0.4*max(vol_ratio-1,0) + 0.3*spike_s - 3.0</div>
+          </div>
+          <div class="glass-card">
+            <div class="sec-kicker">Inventory &amp; Risk Invariants</div>
+            <h3>Reservation Skew, Liquidation &amp; RLock Safety</h3>
+            <p>Sign convention: q &gt; 0 (long) shifts reservation down to shed inventory. Exceeding soft (60%) or hard (85%) thresholds triggers zero-edge unwind quoting and reduce-only IOC slices under strict RiskEngine oversight.</p>
+            <div class="formula-box">equity(M) = cash + pos * M == initial_cash + realized_pnl + unrealized_pnl(M) - fees</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quantitative Benchmarks -->
+      <section id="benchmarks" class="reveal">
+        <div class="sec-head">
+          <div class="sec-kicker">Held-Out Empirical Evaluation (Seeds 1000–1009)</div>
+          <h2 class="sec-title">Cross-Regime Benchmark Highlights</h2>
+          <p class="sec-desc">Loaded directly from <code>/api/benchmarks</code> (backed by <code>benchmarks/results.json</code>) across 8 synthetic regimes × 10 held-out seeds (80 runs per strategy, 3,000 steps, 20 ms latency). <strong>Sharpe (100-upd)</strong> is computed per non-overlapping 100-update equity bucket and is <strong>non-annualized</strong>.</p>
+        </div>
+        <div class="bench-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Strategy</th>
+                <th>Mean Net PnL</th>
+                <th>Median Net PnL</th>
+                <th>Std Dev</th>
+                <th>Best / Worst</th>
+                <th>Sharpe (100-upd, non-ann.)</th>
+                <th>Mean Max DD</th>
+                <th>Adv Sel Cost</th>
+                <th>Halt Rate</th>
+              </tr>
+            </thead>
+            <tbody id="landingBenchBody">
+              <tr><td colspan="9" style="text-align:center;color:var(--muted);">Loading held-out benchmark summary from backend...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="bench-note">
+          <strong>Honest Empirical Summary:</strong> In paired bootstrap resampling across matched <code>(regime, seed)</code> pairs (n = 80, 5,000 resamples), Strategy E outperforms C by <strong>+4.69</strong> mean Net PnL (<strong>76.2%</strong> win rate) while cutting mean max drawdown by 54% (3.61 vs. 7.91). However, E's per-run median PnL is <strong>-0.10</strong>, and defensive widening trades off fill capture in calm regimes (<code>mean_reverting</code>, <code>liquidity_drought</code>). Synthetic results do not guarantee live profitability.
+        </div>
+      </section>
+
+      <!-- System Architecture -->
+      <section id="architecture" class="reveal">
+        <div class="sec-head">
+          <div class="sec-kicker">System Architecture</div>
+          <h2 class="sec-title">Deterministic Pipeline &amp; Protocol-Agnostic Adapters</h2>
+          <p class="sec-desc">Strategy logic is strictly isolated from risk enforcement. External tournament protocols plug in via abstract feed and execution adapters without modifying core math.</p>
+        </div>
+        <div class="pipeline">
+          <div class="pipe-node">
+            <div class="step-num">01 · INGEST</div>
+            <h4>market_data</h4>
+            <p>Book &amp; trade validation, stale detection, deterministic replay.</p>
+          </div>
+          <div class="pipe-node">
+            <div class="step-num">02 · BOOK</div>
+            <h4>orderbook</h4>
+            <p>Mid, spread, OBI, microprice, OFI, level 2–5 churn.</p>
+          </div>
+          <div class="pipe-node">
+            <div class="step-num">03 · PRICE</div>
+            <h4>pricing</h4>
+            <p>Causal EWMA sigma, flow tilt, spoof-trust fair value.</p>
+          </div>
+          <div class="pipe-node">
+            <div class="step-num">04 · QUOTE</div>
+            <h4>strategy + adv</h4>
+            <p>Variants A–E, inventory skew, per-side toxicity defense.</p>
+          </div>
+          <div class="pipe-node">
+            <div class="step-num">05 · RISK</div>
+            <h4>risk (RLock)</h4>
+            <p>Worst-case caps, reduce-only, bands, drawdown halts.</p>
+          </div>
+          <div class="pipe-node">
+            <div class="step-num">06 · EXEC</div>
+            <h4>execution &amp; sim</h4>
+            <p>Idempotent fills, avg-cost PnL, WebSocket replay API.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Final CTA -->
+      <section class="reveal">
+        <div class="cta-panel">
+          <h2>Inspect Live Order-Book Replay &amp; Risk Telemetry</h2>
+          <p>Run any of the 8 market regimes or 6 adversarial participants interactively in the trading console backed by FastAPI and WebSocket streaming.</p>
+          <a class="btn btn-primary" href="/console">Launch Trading Console →</a>
+        </div>
+      </section>
+
+      <footer>
+        <div class="footer-inner">
+          <div>Yubi Engineering Campus Challenge · Problem 3: Adversarial Market-Making Agent</div>
+          <div>Simulation Mode Only · Abstract Exchange Adapters · 71 Automated Tests Passing</div>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // 1. Sequential background slideshow with preloading & subtle scroll parallax
+    (function initBackgroundSequencer() {
+      const slides = Array.from(document.querySelectorAll(".bg-slide"));
+      const dots = Array.from(document.querySelectorAll(".bg-dot"));
+      const label = document.getElementById("bgLabel");
+      const labels = [
+        "01 / INFRASTRUCTURE",
+        "02 / ORDER BOOK 3D",
+        "03 / NEURAL QUANT",
+        "04 / LIQUIDITY STREAMS",
+        "05 / CYBERNETIC ARCH",
+      ];
+      const urls = [
+        "/static/assets/backgrounds/bg1_infrastructure.png",
+        "/static/assets/backgrounds/bg2_orderbook.png",
+        "/static/assets/backgrounds/bg3_neural_quant.png",
+        "/static/assets/backgrounds/bg4_liquidity_streams.png",
+        "/static/assets/backgrounds/bg5_cybernetic_arch.png",
+      ];
+      urls.forEach(u => { const img = new Image(); img.src = u; });
+
+      const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let idx = 0;
+      let timerId = null;
+
+      function showSlide(nextIdx) {
+        slides[idx].classList.remove("active");
+        dots[idx].classList.remove("active");
+        idx = nextIdx % slides.length;
+        slides[idx].classList.add("active");
+        dots[idx].classList.add("active");
+        label.textContent = labels[idx];
+      }
+      dots.forEach((dot, i) => dot.addEventListener("click", () => showSlide(i)));
+
+      function syncMotion() {
+        if (timerId !== null) { clearInterval(timerId); timerId = null; }
+        if (!motionQuery.matches) {
+          timerId = setInterval(() => showSlide(idx + 1), 6000);
+        }
+      }
+      syncMotion();
+      if (motionQuery.addEventListener) motionQuery.addEventListener("change", syncMotion);
+    })();
+
+    // 1b. Space theme starfield + very small slowly moving asteroids (respects prefers-reduced-motion)
+    (function initSpaceAsteroids() {
+      const canvas = document.getElementById("spaceCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let w = 0, h = 0, rafId = null;
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+      window.addEventListener("resize", () => {
+        resize();
+        if (motionQuery.matches) renderFrame(false);
+      });
+
+      // Deterministic PRNG for clean star & micro-asteroid field
+      let seed = 1337;
+      function rand() {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+
+      const stars = Array.from({ length: 135 }, () => ({
+        x: rand(),
+        y: rand(),
+        r: 0.6 + rand() * 1.25,
+        a: 0.30 + rand() * 0.60,
+        tw: 0.012 + rand() * 0.025,
+        ph: rand() * Math.PI * 2,
+      }));
+
+      const asteroids = Array.from({ length: 34 }, () => {
+        const verts = 6 + Math.floor(rand() * 3);
+        const shape = Array.from({ length: verts }, (_, idx) => {
+          const ang = (idx / verts) * Math.PI * 2;
+          const rad = 0.62 + rand() * 0.38;
+          return [Math.cos(ang) * rad, Math.sin(ang) * rad];
+        });
+        return {
+          x: rand() * 1600,
+          y: rand() * 1000,
+          vx: (0.28 + rand() * 0.42) * (rand() < 0.8 ? 1 : -1),
+          vy: 0.09 + rand() * 0.22,
+          size: 1.9 + rand() * 2.7, // crisp small asteroids (1.9 - 4.6 px)
+          rot: rand() * Math.PI * 2,
+          vrot: (rand() - 0.5) * 0.022,
+          alpha: 0.50 + rand() * 0.42,
+          tint: rand() < 0.3 ? "rgba(125, 211, 252, " : "rgba(203, 213, 225, ",
+          shape,
+        };
+      });
+
+      let frame = 0;
+
+      function renderFrame(animate) {
+        ctx.clearRect(0, 0, w, h);
+        if (animate) frame += 1;
+
+        for (const s of stars) {
+          const pulse = animate ? (0.72 + 0.28 * Math.sin(frame * s.tw + s.ph)) : 0.78;
+          ctx.fillStyle = `rgba(226, 232, 240, ${(s.a * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const a of asteroids) {
+          if (animate) {
+            a.x += a.vx;
+            a.y += a.vy;
+            a.rot += a.vrot;
+            if (a.x > w + 20) a.x = -20;
+            if (a.x < -20) a.x = w + 20;
+            if (a.y > h + 20) a.y = -20;
+          }
+
+          const px = ((a.x % (w + 40)) + (w + 40)) % (w + 40) - 20;
+          const py = ((a.y % (h + 40)) + (h + 40)) % (h + 40) - 20;
+
+          if (animate) {
+            ctx.strokeStyle = `rgba(125, 211, 252, ${(a.alpha * 0.26).toFixed(3)})`;
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            ctx.moveTo(px - a.vx * 14, py - a.vy * 14);
+            ctx.lineTo(px, py);
+            ctx.stroke();
+          }
+
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(a.rot);
+          ctx.beginPath();
+          a.shape.forEach(([sx, sy], i) => {
+            if (i === 0) ctx.moveTo(sx * a.size, sy * a.size);
+            else ctx.lineTo(sx * a.size, sy * a.size);
+          });
+          ctx.closePath();
+          ctx.fillStyle = `rgba(148, 163, 184, ${(a.alpha * 0.85).toFixed(3)})`;
+          ctx.fill();
+          ctx.strokeStyle = a.tint + `${(a.alpha * 0.78).toFixed(3)})`;
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function loop() {
+        if (motionQuery.matches) { rafId = null; return; }
+        renderFrame(true);
+        rafId = requestAnimationFrame(loop);
+      }
+
+      function startOrStop() {
+        if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+        if (motionQuery.matches) {
+          renderFrame(false); // Calm static frame when reduced motion is preferred
+        } else {
+          loop();
+        }
+      }
+
+      startOrStop();
+      if (motionQuery.addEventListener) motionQuery.addEventListener("change", startOrStop);
+    })();
+
+    // 2. Scroll reveal observer
+    (function initReveals() {
+      const els = document.querySelectorAll(".reveal");
+      if (!("IntersectionObserver" in window)) {
+        els.forEach(el => el.classList.add("visible"));
+        return;
+      }
+      const obs = new IntersectionObserver((entries) => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            e.target.classList.add("visible");
+            obs.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.08 });
+      els.forEach(el => obs.observe(el));
+    })();
+
+    // 3. Dynamic Adversarial Market-Making Microstructure Visualization (Interactive Regime Preview)
+    (function initHeroCanvas() {
+      const canvas = document.getElementById("heroCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const modeBtns = Array.from(document.querySelectorAll(".viz-mode-btn"));
+      const trustVal = document.getElementById("vizTrustVal");
+      const trustBar = document.getElementById("vizTrustBar");
+      const bidToxVal = document.getElementById("vizBidToxVal");
+      const bidToxBar = document.getElementById("vizBidToxBar");
+      const askToxVal = document.getElementById("vizAskToxVal");
+      const askToxBar = document.getElementById("vizAskToxBar");
+      const headerTitle = document.getElementById("vizHeaderTitle");
+
+      const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let mode = "mixed", rafId = null;
+      const modeTitles = {
+        mixed: "ADVERSARIAL ORDER-BOOK ENGINE",
+        spoof: "SPOOF-TRUST ATTENUATION ACTIVE",
+        sweep: "TOXIC SWEEP & QUOTE WITHDRAWAL",
+      };
+      modeBtns.forEach(btn => {
+        btn.addEventListener("click", () => {
+          modeBtns.forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          mode = btn.getAttribute("data-mode");
+          if (headerTitle) headerTitle.textContent = modeTitles[mode] || modeTitles.mixed;
+          if (motionQuery.matches) drawOnce();
+        });
+      });
+
+      let t = 0;
+      function drawOnce() {
+        const w = canvas.width, h = canvas.height;
+        const chartW = w - 128; // reserve right strip for live L2 depth ladder
+        ctx.clearRect(0, 0, w, h);
+
+        // Tactical microstructure grid
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
+        ctx.lineWidth = 1;
+        for (let x = 0; x < chartW; x += 46) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+        for (let y = 0; y < h; y += 38) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(chartW, y); ctx.stroke(); }
+
+        const n = 70;
+        const midPts = [], fairPts = [], bidPts = [], askPts = [];
+        let shockPulse = 0;
+
+        for (let i = 0; i < n; i++) {
+          const p = (i + t) * 0.13;
+          const burst = Math.max(0, Math.sin(p * 0.52));
+          const skew = mode === "sweep" ? Math.sin(p * 0.35) * 24 : Math.sin(p * 0.5) * 14;
+          const m = h * 0.5 + Math.sin(p) * 20 + skew;
+          const fvShift = mode === "spoof" ? Math.sin(p * 1.4) * 3 : Math.cos(p * 0.8) * 5;
+          const baseSp = mode === "sweep" ? 18 + burst * 28 : mode === "spoof" ? 16 + burst * 18 : 14 + burst * 16;
+
+          midPts.push(m);
+          fairPts.push(m + fvShift);
+          bidPts.push(m + baseSp);
+          askPts.push(m - baseSp * (mode === "sweep" ? 1.25 : 1.0));
+          if (i === n - 1) shockPulse = burst;
+        }
+
+        // Fill translucent bid/ask quote envelope
+        ctx.fillStyle = mode === "sweep" ? "rgba(239, 68, 68, 0.08)" : "rgba(56, 189, 248, 0.07)";
+        ctx.beginPath();
+        askPts.forEach((y, i) => {
+          const x = (i / (n - 1)) * (chartW - 18) + 10;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        for (let i = n - 1; i >= 0; i--) {
+          const x = (i / (n - 1)) * (chartW - 18) + 10;
+          ctx.lineTo(x, bidPts[i]);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        const drawPath = (pts, color, width, dash = []) => {
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.setLineDash(dash);
+          ctx.beginPath();
+          pts.forEach((y, i) => {
+            const x = (i / (n - 1)) * (chartW - 18) + 10;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        drawPath(askPts, "rgba(239, 68, 68, 0.90)", 1.7, mode === "sweep" && shockPulse > 0.65 ? [4, 4] : []);
+        drawPath(fairPts, "rgba(226, 232, 240, 0.72)", 1.1, [3, 3]);
+        drawPath(midPts, "rgba(56, 189, 248, 0.98)", 2.1);
+        drawPath(bidPts, "rgba(34, 197, 94, 0.90)", 1.7);
+
+        // Animated right-hand L2 Order Book Depth Ladder
+        const ladderX = chartW + 8;
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+        ctx.beginPath();
+        ctx.moveTo(ladderX - 4, 8);
+        ctx.lineTo(ladderX - 4, h - 8);
+        ctx.stroke();
+
+        ctx.font = "600 9.5px ui-monospace, monospace";
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("L2 DEPTH", ladderX + 4, 16);
+
+        for (let lvl = 0; lvl < 5; lvl++) {
+          const askWave = 0.25 + 0.72 * Math.abs(Math.sin(t * 0.09 + lvl * 1.1 + (mode === "spoof" ? 1.8 : 0)));
+          const bidWave = 0.25 + 0.72 * Math.abs(Math.cos(t * 0.08 + lvl * 0.9));
+          const ay = 26 + lvl * 16;
+          const by = h * 0.5 + 14 + lvl * 16;
+
+          ctx.fillStyle = "rgba(239, 68, 68, 0.68)";
+          ctx.fillRect(ladderX + 4, ay, 96 * askWave, 10);
+          ctx.fillStyle = "rgba(34, 197, 94, 0.68)";
+          ctx.fillRect(ladderX + 4, by, 96 * bidWave, 10);
+        }
+
+        // Dynamic defense pulse ring at live edge
+        const headX = chartW - 8;
+        const headY = midPts[n - 1];
+        const ringR = 4 + ((t * 0.45) % 10);
+        ctx.strokeStyle = mode === "sweep" ? "rgba(245, 158, 11, 0.75)" : "rgba(56, 189, 248, 0.75)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(headX, headY, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#e0f2fe";
+        ctx.beginPath();
+        ctx.arc(headX, headY, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sync live telemetry bars below canvas
+        const trust = mode === "spoof" ? Math.round(28 + 26 * (1 - shockPulse)) : Math.round(88 + 10 * Math.cos(t * 0.07));
+        const bTox = mode === "sweep" ? (0.45 + 0.45 * shockPulse) : (0.12 + 0.22 * Math.abs(Math.sin(t * 0.06)));
+        const aTox = mode === "sweep" ? (0.35 + 0.50 * Math.abs(Math.cos(t * 0.08))) : (0.18 + 0.28 * shockPulse);
+        if (trustVal) trustVal.textContent = trust + "%";
+        if (trustBar) {
+          trustBar.style.width = trust + "%";
+          trustBar.style.backgroundColor = trust < 50 ? "#f59e0b" : "#38bdf8";
+        }
+        if (bidToxVal) bidToxVal.textContent = bTox.toFixed(2);
+        if (bidToxBar) bidToxBar.style.width = Math.min(100, bTox * 100).toFixed(0) + "%";
+        if (askToxVal) askToxVal.textContent = aTox.toFixed(2);
+        if (askToxBar) askToxBar.style.width = Math.min(100, aTox * 100).toFixed(0) + "%";
+      }
+
+      function loop() {
+        if (motionQuery.matches) { rafId = null; return; }
+        drawOnce();
+        t += 0.22;
+        rafId = requestAnimationFrame(loop);
+      }
+
+      function startOrStop() {
+        if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+        if (motionQuery.matches) {
+          drawOnce(); // Static single render under reduced motion
+        } else {
+          loop();
+        }
+      }
+
+      startOrStop();
+      if (motionQuery.addEventListener) motionQuery.addEventListener("change", startOrStop);
+    })();
+
+    // 4. Populate cross-regime benchmark highlights directly from /api/benchmarks
+    (async function loadLandingBenchmarks() {
+      const tbody = document.getElementById("landingBenchBody");
+      try {
+        const resp = await fetch("/api/benchmarks");
+        const json = await resp.json();
+        const reg = json?.data?.regimes?.results;
+        if (!json.available || !reg) {
+          tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--muted);">Benchmark results unavailable. Run benchmarks/run_benchmarks.py to generate.</td></tr>`;
+          return;
+        }
+        const strats = ["A", "B", "C", "D", "E"];
+        const rows = [];
+        for (const v of strats) {
+          const pnls = [], sharpes = [], dds = [], advs = [], halts = [];
+          for (const sc of Object.values(reg)) {
+            const a = sc[v];
+            if (!a) continue;
+            (a.per_seed_pnl || []).forEach(p => pnls.push(p.net_pnl));
+            sharpes.push(a.sharpe_100_mean);
+            dds.push(a.max_drawdown_mean);
+            advs.push(a.adverse_sel_cost_mean);
+            halts.push(a.halt_rate);
+          }
+          if (!pnls.length) continue;
+          const mean = pnls.reduce((x, y) => x + y, 0) / pnls.length;
+          const sorted = [...pnls].sort((x, y) => x - y);
+          const midIdx = Math.floor(sorted.length / 2);
+          const median = sorted.length % 2 ? sorted[midIdx] : 0.5 * (sorted[midIdx - 1] + sorted[midIdx]);
+          const variance = pnls.reduce((acc, x) => acc + (x - mean) ** 2, 0) / Math.max(1, pnls.length - 1);
+          const std = Math.sqrt(variance);
+          const avg = arr => arr.reduce((x, y) => x + y, 0) / arr.length;
+          const ddMean = avg(dds);
+          const haltMean = avg(halts) * 100;
+          const signMean = (mean >= 0 ? "+" : "") + mean.toFixed(2);
+          const signMed = (median >= 0 ? "+" : "") + median.toFixed(2);
+          const elMean = document.querySelector(`[data-stat="${v}-mean"]`);
+          const elMed = document.querySelector(`[data-stat="${v}-med"]`);
+          const elDd = document.querySelector(`[data-stat="${v}-dd"]`);
+          const elHalt = document.querySelector(`[data-stat="${v}-halt"]`);
+          if (elMean) elMean.textContent = signMean;
+          if (elMed) elMed.textContent = signMed;
+          if (elDd) elDd.textContent = ddMean.toFixed(2);
+          if (elHalt) elHalt.textContent = haltMean.toFixed(1) + "%";
+          if (v === "E") {
+            document.getElementById("statDD").textContent = ddMean.toFixed(2);
+            document.getElementById("statHalts").textContent = haltMean.toFixed(1) + "%";
+          }
+          rows.push(
+            `<tr class="${v === 'E' ? 'highlight' : ''}">` +
+            `<td>Strategy ${v}</td>` +
+            `<td>${mean.toFixed(2)}</td><td>${median.toFixed(2)}</td><td>${std.toFixed(2)}</td>` +
+            `<td>${sorted[sorted.length - 1].toFixed(2)} / ${sorted[0].toFixed(2)}</td>` +
+            `<td>${avg(sharpes).toFixed(3)}</td><td>${ddMean.toFixed(2)}</td>` +
+            `<td>${avg(advs).toFixed(2)}</td><td>${haltMean.toFixed(1)}%</td></tr>`
+          );
+        }
+        tbody.innerHTML = rows.join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--muted);">Failed to load /api/benchmarks.</td></tr>`;
+      }
+    })();
+  </script>
+</body>
+</html>
